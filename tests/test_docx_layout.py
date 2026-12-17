@@ -287,5 +287,101 @@ class TableGridSpanTest(unittest.TestCase):
         self.assertIn(cont.get(W + "val"), (None, "continue"))
 
 
+class AuthorsFootnoteTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def layout_authors(self, runs):
+        doc = Document()
+        doc.add_paragraph("NUDTTOK_DOI doi: 10.0000/test")
+        paragraph = doc.add_paragraph()
+        paragraph.add_run("NUDTTOK_AUTHORS ")
+        for text, superscript in runs:
+            run = paragraph.add_run(text)
+            if superscript:
+                run.font.superscript = True
+        doc.add_paragraph("正文")
+        raw = Path(self.tmp.name) / "raw.docx"
+        out = Path(self.tmp.name) / "out.docx"
+        doc.save(raw)
+        apply_layout(raw, out, {"correspondingauthor": "胡佳鑫"})
+        for candidate in body_paragraphs(out):
+            text = self.paragraph_text(candidate)
+            if "镡美辰" in text:
+                return candidate
+        self.fail("找不到作者行段落")
+
+    @staticmethod
+    def paragraph_text(paragraph):
+        return "".join(t.text or "" for t in paragraph.findall(".//" + W + "t"))
+
+    @staticmethod
+    def run_text(run):
+        return "".join(t.text or "" for t in run.findall(".//" + W + "t"))
+
+    def footnote_mark_runs(self, paragraph):
+        runs = paragraph.findall(W + "r")
+        ref_index = next(
+            i for i, run in enumerate(runs)
+            if run.find(W + "footnoteReference") is not None
+        )
+        ref = runs[ref_index].find(W + "footnoteReference")
+        self.assertEqual(ref.get(W + "customMarkFollows"), "1")
+        self.assertEqual(ref.get(W + "id"), "2")
+        star_run = runs[ref_index + 1]
+        self.assertEqual(self.run_text(star_run), "*")
+        vert = star_run.find(W + "rPr/" + W + "vertAlign")
+        self.assertIsNotNone(vert)
+        self.assertEqual(vert.get(W + "val"), "superscript")
+        return runs, ref_index
+
+    def test_middle_author_star_stays_after_corresponding_author(self):
+        paragraph = self.layout_authors([
+            ("镡美辰，胡佳鑫", False),
+            ("*", True),
+            ("，杨乐平，朱彦伟", False),
+        ])
+        self.assertEqual(
+            self.paragraph_text(paragraph), "镡美辰，胡佳鑫*，杨乐平，朱彦伟"
+        )
+        runs, ref_index = self.footnote_mark_runs(paragraph)
+        before = "".join(self.run_text(run) for run in runs[:ref_index])
+        after = "".join(self.run_text(run) for run in runs[ref_index + 2:])
+        self.assertTrue(before.endswith("胡佳鑫"))
+        self.assertTrue(after.startswith("，杨乐平，朱彦伟"))
+
+    def test_last_author_star_remains_at_end(self):
+        paragraph = self.layout_authors([
+            ("镡美辰，杨乐平，胡佳鑫", False),
+            ("1,2*", True),
+        ])
+        self.assertEqual(
+            self.paragraph_text(paragraph), "镡美辰，杨乐平，胡佳鑫1,2*"
+        )
+        runs, ref_index = self.footnote_mark_runs(paragraph)
+        before = "".join(self.run_text(run) for run in runs[:ref_index])
+        after = "".join(self.run_text(run) for run in runs[ref_index + 2:])
+        self.assertEqual(before, "镡美辰，杨乐平，胡佳鑫1,2")
+        self.assertEqual(after, "")
+        unit_run = next(run for run in runs if self.run_text(run) == "1,2")
+        vert = unit_run.find(W + "rPr/" + W + "vertAlign")
+        self.assertIsNotNone(vert)
+        self.assertEqual(vert.get(W + "val"), "superscript")
+
+    def test_without_star_appends_footnote_at_end(self):
+        paragraph = self.layout_authors([
+            ("镡美辰，胡佳鑫，杨乐平，朱彦伟", False),
+        ])
+        self.assertEqual(
+            self.paragraph_text(paragraph), "镡美辰，胡佳鑫，杨乐平，朱彦伟*"
+        )
+        runs, ref_index = self.footnote_mark_runs(paragraph)
+        before = "".join(self.run_text(run) for run in runs[:ref_index])
+        after = "".join(self.run_text(run) for run in runs[ref_index + 2:])
+        self.assertEqual(before, "镡美辰，胡佳鑫，杨乐平，朱彦伟")
+        self.assertEqual(after, "")
+
+
 if __name__ == "__main__":
     unittest.main()

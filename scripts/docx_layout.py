@@ -1029,10 +1029,12 @@ def setup_sections(doc, state):
 
 
 def add_authors_footnote_reference(p):
-    # 去掉作者行末尾已有的 *，再插入自定义脚注标记 *。
+    # 在原有星号所在 run 的位置插入脚注引用与可见星号；源文件无星号时追加到行尾。
+    anchor = None
     for run in reversed(p.runs):
         if run.text and "*" in run.text:
             run.text = run.text.replace("*", "", 1)
+            anchor = run._element
             break
     from docx.text.run import Run
     ref_run = p.add_run()
@@ -1047,6 +1049,9 @@ def add_authors_footnote_reference(p):
     vert = OxmlElement("w:vertAlign")
     vert.set(qn("w:val"), "superscript")
     rpr.append(vert)
+    if anchor is not None:
+        anchor.addnext(ref_run._element)
+        ref_run._element.addnext(star_run._element)
 
 
 def build_footnote_xml(existing_xml: bytes, meta: dict) -> bytes:
