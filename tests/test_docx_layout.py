@@ -33,9 +33,17 @@ def make_raw_docx(path: Path, keep_compat: bool):
     doc.save(path)
 
 
-def add_object(paragraph):
+def add_object(paragraph, height=None, position=None):
     run = paragraph.add_run()
-    run._r.append(OxmlElement("w:object"))
+    if position is not None:
+        pos = OxmlElement("w:position")
+        pos.set(qn("w:val"), str(position))
+        run._r.get_or_add_rPr().append(pos)
+    obj = OxmlElement("w:object")
+    if height is not None:
+        shape = etree.SubElement(obj, "{urn:schemas-microsoft-com:vml}shape")
+        shape.set("style", "width:10pt;height:" + str(height) + "pt")
+    run._r.append(obj)
     return run
 
 
@@ -194,6 +202,74 @@ class EquationNumberingTest(unittest.TestCase):
             self.assertEqual(fonts.get(W + "ascii"), "Times New Roman")
             sz = rPr.find(W + "sz")
             self.assertEqual(sz.get(W + "val"), "18")
+
+
+def run_position(run):
+    pos = run.find(W + "rPr/" + W + "position")
+    return pos.get(W + "val") if pos is not None else None
+
+
+class EquationBaselineOffsetTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def layout(self, build):
+        doc = Document()
+        doc.add_paragraph("题名段落")
+        build(doc)
+        raw = Path(self.tmp.name) / "raw.docx"
+        out = Path(self.tmp.name) / "out.docx"
+        doc.save(raw)
+        apply_layout(raw, out, {})
+        return body_paragraphs(out)
+
+    @staticmethod
+    def object_runs(paragraph):
+        return [run for run in paragraph.findall(W + "r") if run.find(W + "object") is not None]
+
+    def test_display_equation_object_position_follows_shape_height(self):
+        def build(doc):
+            paragraph = doc.add_paragraph()
+            add_object(paragraph, height=89.5)
+
+        paragraphs = self.layout(build)
+        runs = [r for p in paragraphs for r in self.object_runs(p)]
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(run_position(runs[0]), "-143")
+
+    def test_multiple_display_objects_use_their_own_heights(self):
+        def build(doc):
+            paragraph = doc.add_paragraph()
+            add_object(paragraph, height=15.0)
+            add_object(paragraph, height=30.0)
+
+        paragraphs = self.layout(build)
+        runs = [r for p in paragraphs for r in self.object_runs(p)]
+        self.assertEqual([run_position(r) for r in runs], ["-24", "-48"])
+
+    def test_inline_equation_offsets_are_left_unchanged(self):
+        def build(doc):
+            paragraph = doc.add_paragraph()
+            paragraph.add_run("行内公式 ")
+            add_object(paragraph, height=15.0, position=-11)
+            add_object(paragraph, height=30.0)
+            paragraph.add_run(" 与正文混排。")
+
+        paragraphs = self.layout(build)
+        runs = [r for p in paragraphs for r in self.object_runs(p)]
+        self.assertEqual([run_position(r) for r in runs], ["-11", None])
+
+    def test_display_object_without_shape_height_is_left_alone(self):
+        def build(doc):
+            paragraph = doc.add_paragraph()
+            add_object(paragraph)
+            paragraph = doc.add_paragraph()
+            add_object(paragraph, height=12.0)
+
+        paragraphs = self.layout(build)
+        runs = [r for p in paragraphs for r in self.object_runs(p)]
+        self.assertEqual([run_position(r) for r in runs], [None, "-19"])
 
 
 def make_table_docx(path: Path):
