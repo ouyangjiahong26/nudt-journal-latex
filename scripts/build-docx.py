@@ -86,6 +86,35 @@ def remove_command(text: str, name: str) -> str:
         text = text[:idx] + text[end:]
 
 
+def replace_command_arg(text: str, name: str, repl) -> str:
+    """Replace every \\name{arg} with repl(arg), reading braces recursively."""
+    needle = "\\" + name
+    out: list[str] = []
+    pos = 0
+    while True:
+        idx = text.find(needle, pos)
+        if idx == -1:
+            out.append(text[pos:])
+            break
+        after = idx + len(needle)
+        if after < len(text) and (text[after].isalpha() or text[after] == "@"):
+            out.append(text[pos:after])
+            pos = after
+            continue
+        k = after
+        while k < len(text) and text[k].isspace():
+            k += 1
+        if k < len(text) and text[k] == "{":
+            arg, end = read_group(text, k)
+            out.append(text[pos:idx])
+            out.append(repl(arg))
+            pos = end
+        else:
+            out.append(text[pos:after])
+            pos = after
+    return "".join(out)
+
+
 def collapse(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
@@ -321,6 +350,8 @@ def generate_docx_source(source: str, base_dir: Path) -> tuple[str, dict, list[d
         label = "[" + format_citation_numbers(nums) + "]"
         return "\\textsuperscript{" + label + "}" if command == "upcite" else label
 
+    body = replace_command_arg(body, "bv", lambda arg: "\\boldsymbol{" + arg + "}")
+    body = replace_command_arg(body, "upciteR", lambda arg: "\\textsuperscript{[" + arg + "]}")
     body = re.sub(r"\\(upcite|cite)\{([^}]*)\}", cite_repl, body)
 
     counters = {"figure": 0, "table": 0, "algorithm": 0, "equation": 0}
@@ -340,15 +371,37 @@ def generate_docx_source(source: str, base_dir: Path) -> tuple[str, dict, list[d
         counters["figure"] += 1
         if label:
             labels[label[0].strip()] = str(counters["figure"])
-        image = re.search(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]*)\}", content)
-        if not image:
-            raise ValueError("figure 环境缺少 \\includegraphics")
-        image_path = resolution_path(image.group(1).strip(), base_dir)
-        return (
-            "\n\n\\includegraphics{" + str(image_path) + "}\n\n"
-            + TOKEN + "FIGCAP_ZH " + collapse(zh) + "\n\n"
-            + TOKEN + "FIGCAP_EN " + collapse(en) + "\n\n"
-        )
+        blocks: list[str] = []
+        pos = 0
+        while True:
+            match = re.search(r"\\(subfig|subfigend)(?![A-Za-z@])", content[pos:])
+            if match is None:
+                break
+            k = pos + match.end()
+            args: list[str] = []
+            for _ in range(2):
+                while k < len(content) and content[k].isspace():
+                    k += 1
+                if k >= len(content) or content[k] != "{":
+                    break
+                arg, k = read_group(content, k)
+                args.append(arg)
+            pos = k
+            if len(args) != 2:
+                continue
+            image_path = resolution_path(args[0].strip(), base_dir)
+            blocks.append("\\includegraphics{" + str(image_path) + "}")
+            blocks.append(TOKEN + "SUBCAP " + collapse(args[1]))
+        if not blocks:
+            images = re.findall(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]*)\}", content)
+            if not images:
+                raise ValueError("figure 环境缺少 \\includegraphics")
+            for image_name in images:
+                image_path = resolution_path(image_name.strip(), base_dir)
+                blocks.append("\\includegraphics{" + str(image_path) + "}")
+        blocks.append(TOKEN + "FIGCAP_ZH " + collapse(zh))
+        blocks.append(TOKEN + "FIGCAP_EN " + collapse(en))
+        return "\n\n" + "\n\n".join(blocks) + "\n\n"
 
     def table_handler(content: str) -> str:
         cmd_pos = content.find("\\caption")
