@@ -190,12 +190,20 @@ def set_run_fonts(run, west="Times New Roman", east="宋体", size=10.5,
 
 def style_runs(p, west="Times New Roman", east="宋体", size=10.5,
                bold=None, italic=None):
-    for run in p.runs:
+    from docx.text.run import Run
+    runs = list(p.runs)
+    runs.extend(Run(r, p) for r in p._p.xpath("./w:hyperlink/w:r"))
+    for run in runs:
         if run._element.xpath(".//w:object | .//w:drawing"):
             continue
         if not run.text:
             continue
         set_run_fonts(run, west, east, size, bold, italic)
+        if run._element.getparent().tag == qn("w:hyperlink"):
+            rpr = run._element.rPr
+            for tag in ("w:rStyle", "w:u"):
+                for element in rpr.findall(qn(tag)):
+                    rpr.remove(element)
 
 
 def combined_text(p):

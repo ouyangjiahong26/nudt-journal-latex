@@ -11,7 +11,7 @@ from lxml import etree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from docx_layout import COLUMN_WIDTH, apply_layout
+from docx_layout import COLUMN_WIDTH, apply_layout, style_runs
 
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -381,6 +381,109 @@ class AuthorsFootnoteTest(unittest.TestCase):
         after = "".join(self.run_text(run) for run in runs[ref_index + 2:])
         self.assertEqual(before, "镡美辰，胡佳鑫，杨乐平，朱彦伟")
         self.assertEqual(after, "")
+
+
+class HyperlinkStyleTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def layout_reference(self):
+        from docx.opc.constants import RELATIONSHIP_TYPE as RT
+
+        doc = Document()
+        paragraph = doc.add_paragraph()
+        paragraph.add_run("NUDTTOK_REF ")
+        paragraph.add_run("作者. 文献[EB/OL]. ")
+        rid = doc.part.relate_to(
+            "https://example.com/path", RT.HYPERLINK, is_external=True
+        )
+        hyperlink = OxmlElement("w:hyperlink")
+        hyperlink.set(qn("r:id"), rid)
+        run = OxmlElement("w:r")
+        rPr = OxmlElement("w:rPr")
+        rStyle = OxmlElement("w:rStyle")
+        rStyle.set(qn("w:val"), "Hyperlink")
+        rPr.append(rStyle)
+        u = OxmlElement("w:u")
+        u.set(qn("w:val"), "single")
+        rPr.append(u)
+        run.append(rPr)
+        t = OxmlElement("w:t")
+        t.text = "https://example.com/path"
+        run.append(t)
+        hyperlink.append(run)
+        paragraph._p.append(hyperlink)
+        raw = Path(self.tmp.name) / "raw.docx"
+        out = Path(self.tmp.name) / "out.docx"
+        doc.save(raw)
+        apply_layout(raw, out, {})
+        target = None
+        for candidate in body_paragraphs(out):
+            text = "".join(t.text or "" for t in candidate.findall(".//" + W + "t"))
+            if "example.com" in text:
+                target = candidate
+                break
+        self.assertIsNotNone(target)
+        return target, rid, out
+
+    def test_hyperlink_run_uses_paragraph_font_and_color(self):
+        paragraph, _, _ = self.layout_reference()
+        hyperlink = paragraph.find(W + "hyperlink")
+        self.assertIsNotNone(hyperlink)
+        rPr = hyperlink.find(W + "r/" + W + "rPr")
+        self.assertIsNotNone(rPr)
+        self.assertIsNone(rPr.find(W + "rStyle"))
+        self.assertIsNone(rPr.find(W + "u"))
+        fonts = rPr.find(W + "rFonts")
+        self.assertEqual(fonts.get(W + "ascii"), "Times New Roman")
+        self.assertEqual(fonts.get(W + "hAnsi"), "Times New Roman")
+        self.assertEqual(fonts.get(W + "eastAsia"), "宋体")
+        self.assertEqual(rPr.find(W + "sz").get(W + "val"), "18")
+        self.assertEqual(rPr.find(W + "color").get(W + "val"), "000000")
+
+    def test_hyperlink_run_inherits_bold_and_italic(self):
+        doc = Document()
+        paragraph = doc.add_paragraph()
+        hyperlink = OxmlElement("w:hyperlink")
+        run = OxmlElement("w:r")
+        rPr = OxmlElement("w:rPr")
+        rStyle = OxmlElement("w:rStyle")
+        rStyle.set(qn("w:val"), "Hyperlink")
+        rPr.append(rStyle)
+        run.append(rPr)
+        t = OxmlElement("w:t")
+        t.text = "链接文字"
+        run.append(t)
+        hyperlink.append(run)
+        paragraph._p.append(hyperlink)
+        style_runs(paragraph, bold=True, italic=True)
+        rPr = hyperlink.find(W + "r/" + W + "rPr")
+        self.assertIsNotNone(rPr.find(W + "b"))
+        self.assertIsNotNone(rPr.find(W + "i"))
+        self.assertIsNone(rPr.find(W + "rStyle"))
+
+    def test_hyperlink_relationship_is_preserved(self):
+        paragraph, rid, out = self.layout_reference()
+        hyperlink = paragraph.find(W + "hyperlink")
+        self.assertIsNotNone(hyperlink)
+        self.assertEqual(hyperlink.get(qn("r:id")), rid)
+        with zipfile.ZipFile(out) as archive:
+            rels = etree.fromstring(archive.read("word/_rels/document.xml.rels"))
+        rel = next(
+            (
+                item
+                for item in rels.findall(
+                    "{http://schemas.openxmlformats.org/package/2006/relationships}"
+                    "Relationship"
+                )
+                if item.get("Id") == rid
+            ),
+            None,
+        )
+        self.assertIsNotNone(rel)
+        self.assertEqual(rel.get("Target"), "https://example.com/path")
+        self.assertEqual(rel.get("TargetMode"), "External")
 
 
 if __name__ == "__main__":
