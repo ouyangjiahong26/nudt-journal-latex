@@ -22,6 +22,20 @@
 \RequirePackage{stfloats}
 \RequirePackage{eso-pic}
 \RequirePackage[hidelinks]{hyperref}
+% 参考文献引用：按编号排序，连续三篇及以上用连接号“–”压缩为范围，逗号分隔不加空格。
+\RequirePackage[sort,compress,nospace,noadjust]{cite}
+\ExplSyntaxOn
+\cs_new_eq:NN \nudtciteoriginal \cite
+\NewDocumentCommand{\nudtcite}{o m}
+  {
+    \clist_set:Nn \l_tmpa_clist {#2}
+    \clist_remove_duplicates:N \l_tmpa_clist
+    \IfNoValueTF {#1}
+      { \nudtciteoriginal { \clist_use:Nn \l_tmpa_clist {,} } }
+      { \nudtciteoriginal [#1] { \clist_use:Nn \l_tmpa_clist {,} } }
+  }
+\ExplSyntaxOff
+\let\cite\nudtcite
 
 % 字体：本机存在 Windows 字体时优先使用，缺失时回退到 TeX Live 自带的 Fandol 与 Termes。
 \IfFontExistsTF{Times New Roman}{%
