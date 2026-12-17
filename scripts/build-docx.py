@@ -90,6 +90,23 @@ def collapse(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def format_citation_numbers(numbers: list[int]) -> str:
+    """Sort, deduplicate and compress consecutive citation numbers."""
+    ordered = sorted(set(numbers))
+    parts: list[str] = []
+    i = 0
+    while i < len(ordered):
+        j = i
+        while j + 1 < len(ordered) and ordered[j + 1] == ordered[j] + 1:
+            j += 1
+        if j - i >= 2:
+            parts.append(f"{ordered[i]}\u2013{ordered[j]}")
+        else:
+            parts.extend(str(number) for number in ordered[i : j + 1])
+        i = j + 1
+    return ",".join(parts)
+
+
 def meta_text(text: str) -> str:
     return collapse(text.replace("\\quad", "\u3000"))
 
@@ -286,8 +303,8 @@ def generate_docx_source(source: str, base_dir: Path) -> tuple[str, dict, list[d
         for key in keys.split(","):
             key = key.strip()
             if key in key_to_num:
-                nums.append(key_to_num[key])
-        label = "[" + ",".join(nums) + "]"
+                nums.append(int(key_to_num[key]))
+        label = "[" + format_citation_numbers(nums) + "]"
         return "\\textsuperscript{" + label + "}" if command == "upcite" else label
 
     body = re.sub(r"\\(upcite|cite)\{([^}]*)\}", cite_repl, body)

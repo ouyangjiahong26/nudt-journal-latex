@@ -25,7 +25,7 @@
 
 编译 PDF：
 
-- TeX Live，包含 xelatex、ctex、unicode-math、geometry、fancyhdr、titlesec、booktabs、tabularx、eso-pic、stfloats、enumitem 与 hyperref。
+- TeX Live，包含 xelatex、ctex、unicode-math、geometry、fancyhdr、titlesec、booktabs、tabularx、eso-pic、stfloats、enumitem、cite 与 hyperref。
 - 中文字体宋体、黑体、楷体与西文字体 Times New Roman。缺少这些字体时，文档类会回退到 TeX Live 自带的 Fandol 与 TeX Gyre Termes，版式保持不变，字形略有差异。
 
 生成投稿 docx：
@@ -158,7 +158,7 @@
 
 ### 参考文献
 
-参考文献写在 thebibliography 环境内。文中引用用 \upcite 生成上标序号，正文叙述文献序号时用 \cite。中文文献的英文著录用 \bibtrans 另起一行：
+参考文献写在 thebibliography 环境内。文中引用用 \upcite 生成上标序号，正文叙述文献序号时用 \cite。多篇文献用逗号分隔，两条命令都会先按参考文献顺序排序，连续三篇及以上压缩为用连接号“–”连接的范围。例如 \upcite{ref2,ref3,ref4} 输出上标 [2–4]，\cite{ref1,ref2} 输出 [1,2]，重复引用同一键时编号只出现一次。中文文献的英文著录用 \bibtrans 另起一行：
 
     \begin{thebibliography}{99}
     \bibitem{ref1} 冯伟杰, 强洪夫, 王学仁, 等. HTPB推进剂/衬层单轴拉伸及损伤特性试验研究[J]. 固体火箭技术, 2024, 47(4): 478-484.
