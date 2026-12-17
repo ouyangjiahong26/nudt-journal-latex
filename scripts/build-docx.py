@@ -133,6 +133,68 @@ def strip_cmidrules(text: str) -> str:
     return "".join(lines)
 
 
+def simplify_column_spec(spec: str) -> str:
+    """Reduce a LaTeX column spec to one alignment letter per column."""
+    out: list[str] = []
+    pending: str | None = None
+    pos = 0
+    while pos < len(spec):
+        ch = spec[pos]
+        if ch.isspace():
+            pos += 1
+        elif spec.startswith(">{", pos):
+            modifier, pos = read_group(spec, pos + 1)
+            if re.search(r"\\centering(?![A-Za-z@])", modifier):
+                pending = "c"
+            elif re.search(r"\\raggedleft(?![A-Za-z@])", modifier):
+                pending = "r"
+            elif re.search(r"\\raggedright(?![A-Za-z@])", modifier):
+                pending = "l"
+        elif ch in "clr":
+            out.append(pending or ch)
+            pending = None
+            pos += 1
+        elif ch in "pmb":
+            k = pos + 1
+            while k < len(spec) and spec[k].isspace():
+                k += 1
+            if k < len(spec) and spec[k] == "{":
+                _, pos = read_group(spec, k)
+            else:
+                pos += 1
+            out.append(pending or "l")
+            pending = None
+        elif ch == "X":
+            out.append(pending or "l")
+            pending = None
+            pos += 1
+        else:
+            out.append(ch)
+            pos += 1
+    return "".join(out)
+
+
+def simplify_table_columns(tabular: str, env_name: str) -> str:
+    """Simplify the column argument of a tabular/tabularx environment."""
+    begin = "\\begin{" + env_name + "}"
+    pos = tabular.find(begin)
+    if pos == -1:
+        return tabular
+    pos += len(begin)
+    while pos < len(tabular) and tabular[pos].isspace():
+        pos += 1
+    if env_name == "tabularx":
+        if pos >= len(tabular) or tabular[pos] != "{":
+            return tabular
+        _, pos = read_group(tabular, pos)
+        while pos < len(tabular) and tabular[pos].isspace():
+            pos += 1
+    if pos >= len(tabular) or tabular[pos] != "{":
+        return tabular
+    spec, end = read_group(tabular, pos)
+    return tabular[:pos] + "{" + simplify_column_spec(spec) + "}" + tabular[end:]
+
+
 def format_citation_numbers(numbers: list[int]) -> str:
     """Sort, deduplicate and compress consecutive citation numbers."""
     ordered = sorted(set(numbers))
@@ -426,7 +488,7 @@ def generate_docx_source(source: str, base_dir: Path) -> tuple[str, dict, list[d
         if stop == -1:
             raise ValueError("tabular 环境未结束")
         stop += len("\\end{" + env_name + "}")
-        tabular = strip_cmidrules(content[start:stop])
+        tabular = simplify_table_columns(strip_cmidrules(content[start:stop]), env_name)
         return (
             "\n\n" + TOKEN + "TABCAP_ZH " + collapse(zh) + "\n\n"
             + TOKEN + "TABCAP_EN " + collapse(en) + "\n\n"
