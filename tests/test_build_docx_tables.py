@@ -65,3 +65,44 @@ class CmidruleTableTest(unittest.TestCase):
         )
         self.assertNotIn("\\cmidrule", out)
         self.assertIn("C & D", out)
+
+
+class ColumnSpecTableTest(unittest.TestCase):
+    def test_modifier_and_width_column_spec_is_simplified(self):
+        tabular = r"""\begin{tabular}{c>{\centering\arraybackslash}p{48pt}p{58pt}p{58pt}}
+\toprule
+算例 & 控制量最优 & 控制量-时间最优 & 入轨瞬时控制加速度最优 \\
+\midrule
+1 & 0.4489 & 0.4717 & 163.3933 \\
+\bottomrule
+\end{tabular}"""
+        out = render_table(tabular)
+        self.assertIn(r"\begin{tabular}{ccll}", out)
+        self.assertIn(r"1 & 0.4489 & 0.4717 & 163.3933 \\", out)
+
+    def test_modifier_alignment_and_plain_letters_are_mapped(self):
+        tabular = r"""\begin{tabular}{>{\raggedright\arraybackslash}p{2cm}>{\raggedleft\arraybackslash}m{1cm}b{2cm}clr}
+\toprule
+A & B & C & D & E & F \\
+\bottomrule
+\end{tabular}"""
+        out = render_table(tabular)
+        self.assertIn(r"\begin{tabular}{lrlclr}", out)
+
+    def test_tabularx_width_argument_is_kept_and_column_spec_simplified(self):
+        tabular = r"""\begin{tabularx}{\textwidth}{>{\centering\arraybackslash}X>{\raggedleft\arraybackslash}p{2cm}}
+\toprule
+A & B \\
+\bottomrule
+\end{tabularx}"""
+        out = render_table(tabular)
+        self.assertIn(r"\begin{tabularx}{\textwidth}{cr}", out)
+
+    def test_simple_column_spec_is_unchanged(self):
+        tabular = r"""\begin{tabular}{clr}
+\toprule
+A & B & C \\
+\bottomrule
+\end{tabular}"""
+        out = render_table(tabular)
+        self.assertIn(r"\begin{tabular}{clr}", out)
