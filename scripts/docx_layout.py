@@ -352,6 +352,18 @@ def display_weight(text: str) -> int:
     return weight
 
 
+def cell_grid_span(tc) -> int:
+    tcPr = tc.find(qn("w:tcPr"))
+    if tcPr is not None:
+        span = tcPr.find(qn("w:gridSpan"))
+        if span is not None:
+            try:
+                return max(1, int(span.get(qn("w:val"), "1")))
+            except (TypeError, ValueError):
+                pass
+    return 1
+
+
 def set_table_grid(tbl, ncols, total=COLUMN_WIDTH, weights=None):
     if not weights:
         weights = [1] * ncols
@@ -384,16 +396,18 @@ def set_table_grid(tbl, ncols, total=COLUMN_WIDTH, weights=None):
     for tr in tbl.findall(qn("w:tr")):
         col_index = 0
         for tc in tr.findall(qn("w:tc")):
+            span = cell_grid_span(tc)
             tcPr = tc.find(qn("w:tcPr"))
             if tcPr is None:
                 tcPr = OxmlElement("w:tcPr")
                 tc.insert(0, tcPr)
+            covered = widths[col_index:col_index + span] or widths[-1:]
             tcW = OxmlElement("w:tcW")
-            tcW.set(qn("w:w"), str(widths[min(col_index, len(widths) - 1)]))
+            tcW.set(qn("w:w"), str(sum(covered)))
             tcW.set(qn("w:type"), "dxa")
             ordered_set(tcPr, tcW, TCPR_ORDER)
             set_cell_margins(tc)
-            col_index += 1
+            col_index += span
 
 
 def format_cell_text(tc, align="center", east="宋体", size=9.0, line=300,
@@ -432,18 +446,26 @@ def process_table(tbl, doc):
                 format_cell_text(tc, align="left", east="宋体", size=9.0,
                                  line=300, rule="auto")
         return
-    ncols = len(rows[0].findall(qn("w:tc"))) if rows else 1
+    ncols = 1
+    for tr in rows:
+        total_span = sum(cell_grid_span(tc) for tc in tr.findall(qn("w:tc")))
+        ncols = max(ncols, total_span)
     weights = [1] * ncols
     for tr in rows:
-        for col_index, tc in enumerate(tr.findall(qn("w:tc"))):
-            if col_index >= ncols:
-                continue
+        col_index = 0
+        for tc in tr.findall(qn("w:tc")):
+            span = cell_grid_span(tc)
             text = cell_text(tc)
             if not text and tc.find(".//" + qn("w:object")) is not None:
                 weight = 5
             else:
                 weight = display_weight(text) + 2
-            weights[col_index] = max(weights[col_index], weight)
+            share = max(1, (weight + span - 1) // span)
+            for offset in range(span):
+                target = col_index + offset
+                if target < ncols:
+                    weights[target] = max(weights[target], share)
+            col_index += span
     set_table_grid(tbl, ncols, weights=weights)
     last = len(rows) - 1
     for index, tr in enumerate(rows):

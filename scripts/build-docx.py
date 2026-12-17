@@ -90,6 +90,20 @@ def collapse(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+CMIDRULE = re.compile(r"\\cmidrule(?![A-Za-z@])\s*(?:\([^)]*\)\s*)?\{[^{}]*\}")
+
+
+def strip_cmidrules(text: str) -> str:
+    lines: list[str] = []
+    for line in text.splitlines(keepends=True):
+        if CMIDRULE.search(line):
+            line = CMIDRULE.sub("", line)
+            if not line.strip():
+                continue
+        lines.append(line)
+    return "".join(lines)
+
+
 def format_citation_numbers(numbers: list[int]) -> str:
     """Sort, deduplicate and compress consecutive citation numbers."""
     ordered = sorted(set(numbers))
@@ -359,7 +373,7 @@ def generate_docx_source(source: str, base_dir: Path) -> tuple[str, dict, list[d
         if stop == -1:
             raise ValueError("tabular 环境未结束")
         stop += len("\\end{" + env_name + "}")
-        tabular = content[start:stop]
+        tabular = strip_cmidrules(content[start:stop])
         return (
             "\n\n" + TOKEN + "TABCAP_ZH " + collapse(zh) + "\n\n"
             + TOKEN + "TABCAP_EN " + collapse(en) + "\n\n"
