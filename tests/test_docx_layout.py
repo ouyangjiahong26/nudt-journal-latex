@@ -5,10 +5,12 @@ import zipfile
 from pathlib import Path
 
 from docx import Document
+from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from lxml import etree
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 from docx_layout import apply_layout
 
 
@@ -29,6 +31,22 @@ def make_raw_docx(path: Path, keep_compat: bool):
         if compat is not None:
             settings.remove(compat)
     doc.save(path)
+
+
+def add_object(paragraph):
+    run = paragraph.add_run()
+    run._r.append(OxmlElement("w:object"))
+    return run
+
+
+def body_paragraphs(path):
+    with zipfile.ZipFile(path) as archive:
+        root = etree.fromstring(archive.read("word/document.xml"))
+    return root.findall(W + "body/" + W + "p")
+
+
+def instructions(paragraph):
+    return [e.text.strip() for e in paragraph.findall(".//" + W + "instrText")]
 
 
 class DocxLayoutSettingsTest(unittest.TestCase):
@@ -65,6 +83,117 @@ class DocxLayoutSettingsTest(unittest.TestCase):
             settings_names = [etree.QName(child).localname for child in settings]
             for tag in ("zoom", "defaultTabStop", "themeFontLang", "clrSchemeMapping"):
                 self.assertIn(tag, settings_names)
+
+
+class EquationNumberingTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def build(self):
+        doc = Document()
+        doc.add_paragraph("题名段落")
+        inline = doc.add_paragraph()
+        inline.add_run("行内公式 ")
+        add_object(inline)
+        inline.add_run(" 与正文混排。")
+        first = doc.add_paragraph()
+        add_object(first)
+        second = doc.add_paragraph()
+        add_object(second)
+        raw = Path(self.tmp.name) / "raw.docx"
+        out = Path(self.tmp.name) / "out.docx"
+        doc.save(raw)
+        apply_layout(raw, out, {})
+        return body_paragraphs(out)
+
+    def test_display_equations_use_native_numbering_fields(self):
+        paragraphs = self.build()
+        objects = [p for p in paragraphs if p.findall(".//" + W + "object")]
+        self.assertEqual(len(objects), 3)
+        inline, first, second = objects
+        self.assertFalse(inline.findall(".//" + W + "fldChar"))
+        self.assertFalse(
+            [b for b in inline.findall(".//" + W + "bookmarkStart")
+             if (b.get(W + "name") or "").startswith("ZEqnNum")],
+            "行内公式段落不应带有 ZEqnNum 书签",
+        )
+        for paragraph, number in ((first, "1"), (second, "2")):
+            self.assertEqual(
+                instructions(paragraph),
+                ["MACROBUTTON MTPlaceRef", "SEQ MTEqn \\h", "SEQ MTEqn \\c \\* ARABIC"],
+            )
+            kinds = [f.get(W + "fldCharType") for f in paragraph.findall(".//" + W + "fldChar")]
+            self.assertEqual(
+                kinds,
+                ["begin", "begin", "separate", "end", "begin", "separate", "end", "end"],
+            )
+            names = [
+                b.get(W + "name")
+                for b in paragraph.findall(".//" + W + "bookmarkStart")
+                if (b.get(W + "name") or "").startswith("ZEqnNum")
+            ]
+            self.assertEqual(len(names), 1)
+            self.assertTrue(names[0].startswith("ZEqnNum"))
+            texts = [t.text or "" for t in paragraph.findall(".//" + W + "t")]
+            self.assertIn(number, texts)
+
+    def test_number_settings_and_visible_number_style(self):
+        paragraphs = self.build()
+        first = paragraphs[0]
+        starts = first.findall(W + "bookmarkStart")
+        settings = [b for b in starts if b.get(W + "name") == "MTNumberSettings"]
+        self.assertEqual(len(settings), 1)
+        settings_id = settings[0].get(W + "id")
+        self.assertTrue(first.findall(W + "bookmarkEnd[@w:id='" + settings_id + "']",
+                                      {"w": W[1:-1]}))
+        texts = first.findall(".//" + W + "t")
+        setting_text = [t for t in texts if t.text == "MTNumberStyle=plain;MTNumberSide=right"]
+        self.assertEqual(len(setting_text), 1)
+        run = setting_text[0].getparent()
+        self.assertIsNotNone(run.find(W + "rPr/" + W + "vanish"))
+
+        objects = [p for p in paragraphs if p.findall(".//" + W + "object")]
+        _, first_eq, second_eq = objects
+        all_ids = []
+        all_names = []
+        for paragraph in (first, first_eq, second_eq):
+            for start in paragraph.findall(".//" + W + "bookmarkStart"):
+                all_ids.append(start.get(W + "id"))
+                all_names.append(start.get(W + "name"))
+        self.assertEqual(len(all_ids), len(set(all_ids)))
+        self.assertEqual(len(all_names), len(set(all_names)))
+
+        visible_runs = []
+        hidden_runs = []
+        for paragraph, number in ((first_eq, "1"), (second_eq, "2")):
+            children = [etree.QName(c).localname for c in paragraph if etree.QName(c).localname != "pPr"]
+            start_index = next(i for i, tag in enumerate(children) if tag == "bookmarkStart")
+            end_index = next(i for i, tag in enumerate(children) if tag == "bookmarkEnd")
+            self.assertLess(start_index, end_index)
+            for run in paragraph.findall(W + "r"):
+                text_el = run.find(W + "t")
+                if text_el is not None and text_el.text == number:
+                    if run.find(W + "rPr/" + W + "vanish") is not None:
+                        hidden_runs.append(run)
+                    else:
+                        visible_runs.append(run)
+            for marker in ("(", ")"):
+                marker_runs = [
+                    run for run in paragraph.findall(W + "r")
+                    if run.find(W + "t") is not None and run.find(W + "t").text == marker
+                ]
+                self.assertEqual(len(marker_runs), 1)
+                visible_runs.extend(marker_runs)
+        self.assertEqual(len(hidden_runs), 2)
+        self.assertEqual(len(visible_runs), 6)
+        for run in visible_runs:
+            rPr = run.find(W + "rPr")
+            self.assertIsNotNone(rPr)
+            fonts = rPr.find(W + "rFonts")
+            self.assertEqual(fonts.get(W + "ascii"), "Times New Roman")
+            sz = rPr.find(W + "sz")
+            self.assertEqual(sz.get(W + "val"), "18")
 
 
 if __name__ == "__main__":

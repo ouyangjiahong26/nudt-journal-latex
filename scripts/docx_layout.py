@@ -486,6 +486,9 @@ class State:
         self.algorithm = 0
         self.equation = 0
         self.reference = 0
+        self.bookmark_id = -1
+        self.bookmark_names = set()
+        self.equation_bookmark = 100000
         self.h = [0, 0, 0, 0]
         self.figure_no = 0
         self.table_no = 0
@@ -671,8 +674,52 @@ def process_theorem(p, token):
     add_prefix_run(p, f"定理{number}\u3000", "Times New Roman", "宋体", 10.5, bold=True)
 
 
+def scan_bookmarks(body):
+    max_id = -1
+    names = set()
+    for start in body.iter(qn("w:bookmarkStart")):
+        name = start.get(qn("w:name"))
+        if name:
+            names.add(name)
+        raw_id = start.get(qn("w:id"))
+        if raw_id is not None:
+            try:
+                max_id = max(max_id, int(raw_id))
+            except ValueError:
+                pass
+    return max_id, names
+
+
+def add_field_char(p, kind):
+    run = p.add_run()
+    set_run_fonts(run, "Times New Roman", "宋体", 9.0)
+    fld = OxmlElement("w:fldChar")
+    fld.set(qn("w:fldCharType"), kind)
+    run._element.append(fld)
+    return run
+
+
+def add_instr_text(p, instruction):
+    run = p.add_run()
+    set_run_fonts(run, "Times New Roman", "宋体", 9.0)
+    instr = OxmlElement("w:instrText")
+    instr.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+    instr.text = " " + instruction + " "
+    run._element.append(instr)
+    return run
+
+
+def add_number_text(p, text, hidden=False):
+    run = p.add_run(text)
+    if hidden:
+        run._element.get_or_add_rPr().append(OxmlElement("w:vanish"))
+    set_run_fonts(run, "Times New Roman", "宋体", 9.0)
+    return run
+
+
 def process_equation(p, state):
     state.equation += 1
+    number = str(state.equation)
     tabs = [("center", COLUMN_WIDTH // 2), ("right", COLUMN_WIDTH)]
     set_paragraph(p, "left", before=0, after=0, line=240, rule="auto",
                   first_line=0, tabs=tabs)
@@ -681,12 +728,92 @@ def process_equation(p, state):
     pPr = p._p.pPr
     pos = list(p._p).index(pPr) + 1 if pPr is not None else 0
     p._p.insert(pos, lead)
-    tail = p.add_run()
-    tail._element.append(OxmlElement("w:tab"))
-    text_el = OxmlElement("w:t")
-    text_el.text = f"({state.equation})"
-    tail._element.append(text_el)
-    set_run_fonts(tail, "Times New Roman", "宋体", 10.5)
+    tab_run = p.add_run()
+    tab_run._element.append(OxmlElement("w:tab"))
+    set_run_fonts(tab_run, "Times New Roman", "宋体", 9.0)
+
+    add_field_char(p, "begin")
+    add_instr_text(p, "MACROBUTTON MTPlaceRef")
+
+    add_field_char(p, "begin")
+    add_instr_text(p, "SEQ MTEqn \\h")
+    add_field_char(p, "separate")
+    add_number_text(p, number, hidden=True)
+    add_field_char(p, "end")
+
+    state.bookmark_id += 1
+    bookmark_id = state.bookmark_id
+    while True:
+        state.equation_bookmark += 1
+        bookmark_name = "ZEqnNum" + str(state.equation_bookmark)
+        if bookmark_name not in state.bookmark_names:
+            state.bookmark_names.add(bookmark_name)
+            break
+    start = OxmlElement("w:bookmarkStart")
+    start.set(qn("w:id"), str(bookmark_id))
+    start.set(qn("w:name"), bookmark_name)
+    p._p.append(start)
+
+    add_number_text(p, "(")
+    add_field_char(p, "begin")
+    add_instr_text(p, "SEQ MTEqn \\c \\* ARABIC")
+    add_field_char(p, "separate")
+    add_number_text(p, number)
+    add_field_char(p, "end")
+    add_number_text(p, ")")
+
+    end = OxmlElement("w:bookmarkEnd")
+    end.set(qn("w:id"), str(bookmark_id))
+    p._p.append(end)
+    add_field_char(p, "end")
+
+
+def add_number_settings(body, state):
+    if "MTNumberSettings" in state.bookmark_names:
+        return
+    first_p = None
+    for child in body:
+        if etree.QName(child).localname == "p":
+            first_p = child
+            break
+    if first_p is None:
+        return
+    state.bookmark_id += 1
+    bookmark_id = state.bookmark_id
+    state.bookmark_names.add("MTNumberSettings")
+    start = OxmlElement("w:bookmarkStart")
+    start.set(qn("w:id"), str(bookmark_id))
+    start.set(qn("w:name"), "MTNumberSettings")
+    run = OxmlElement("w:r")
+    rPr = OxmlElement("w:rPr")
+    rFonts = OxmlElement("w:rFonts")
+    rFonts.set(qn("w:ascii"), "Times New Roman")
+    rFonts.set(qn("w:hAnsi"), "Times New Roman")
+    rFonts.set(qn("w:eastAsia"), "宋体")
+    rFonts.set(qn("w:cs"), "Times New Roman")
+    color = OxmlElement("w:color")
+    color.set(qn("w:val"), "000000")
+    sz = OxmlElement("w:sz")
+    sz.set(qn("w:val"), "18")
+    szcs = OxmlElement("w:szCs")
+    szcs.set(qn("w:val"), "18")
+    rPr.append(rFonts)
+    rPr.append(OxmlElement("w:vanish"))
+    rPr.append(color)
+    rPr.append(sz)
+    rPr.append(szcs)
+    text = OxmlElement("w:t")
+    text.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+    text.text = "MTNumberStyle=plain;MTNumberSide=right"
+    run.append(rPr)
+    run.append(text)
+    end = OxmlElement("w:bookmarkEnd")
+    end.set(qn("w:id"), str(bookmark_id))
+    pPr = first_p.find(qn("w:pPr"))
+    insert_at = 1 if pPr is not None else 0
+    first_p.insert(insert_at, start)
+    first_p.insert(insert_at + 1, run)
+    first_p.insert(insert_at + 2, end)
 
 
 def process_image(p):
@@ -1011,6 +1138,7 @@ def apply_layout(raw_path: Path, output_path: Path, meta: dict):
     doc = Document(raw_path)
     body = doc.element.body
     state = State()
+    state.bookmark_id, state.bookmark_names = scan_bookmarks(body)
     from docx.text.paragraph import Paragraph
     children = [child for child in list(body) if etree.QName(child).localname != "sectPr"]
     for element in children:
@@ -1080,6 +1208,7 @@ def apply_layout(raw_path: Path, output_path: Path, meta: dict):
         state.phase = "body"
         process_body(p)
 
+    add_number_settings(body, state)
     setup_sections(doc, state)
     if state.authors_p is not None and any(
         meta.get(key) for key in (
