@@ -65,6 +65,15 @@ TBLPR_ORDER = [
     "tblBorders", "shd", "tblLayout", "tblCellMar", "tblLook", "tblCaption",
     "tblDescription", "tblPrChange",
 ]
+RPR_ORDER = [
+    "rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps",
+    "strike", "dstrike", "outline", "shadow", "emboss", "imprint",
+    "noProof", "snapToGrid", "vanish", "webHidden", "color", "spacing",
+    "w", "kern", "position", "sz", "szCs", "highlight", "u", "effect",
+    "bdr", "shd", "fitText", "vertAlign", "rtl", "cs", "em", "lang",
+    "eastAsianLayout", "specVanish", "oMath",
+]
+VML_NS = "urn:schemas-microsoft-com:vml"
 SETTINGS_AFTER_COMPAT = {
     "docVars", "rsids", "mathPr", "attachedSchema", "themeFontLang",
     "clrSchemeMapping", "doNotIncludeSubdocsInStats",
@@ -754,12 +763,42 @@ def add_number_text(p, text, hidden=False):
     return run
 
 
+def equation_object_position(run):
+    obj = run.find(qn("w:object"))
+    if obj is None:
+        return
+    height = None
+    for shape in obj.iter("{%s}shape" % VML_NS):
+        style = shape.get("style") or ""
+        match = re.search(
+            r"(?:^|;)\s*height:\s*([0-9]+(?:\.[0-9]+)?)\s*pt\b",
+            style,
+        )
+        if match:
+            height = float(match.group(1))
+            break
+    if height is None:
+        return
+    offset = -int(round(height * 2 * 0.8))
+    if offset == 0:
+        return
+    rPr = run.find(qn("w:rPr"))
+    if rPr is None:
+        rPr = OxmlElement("w:rPr")
+        run.insert(0, rPr)
+    position = OxmlElement("w:position")
+    position.set(qn("w:val"), str(offset))
+    ordered_set(rPr, position, RPR_ORDER)
+
+
 def process_equation(p, state):
     state.equation += 1
     number = str(state.equation)
     tabs = [("center", COLUMN_WIDTH // 2), ("right", COLUMN_WIDTH)]
     set_paragraph(p, "left", before=0, after=0, line=240, rule="auto",
                   first_line=0, tabs=tabs)
+    for run in p._p.findall(qn("w:r")):
+        equation_object_position(run)
     lead = OxmlElement("w:r")
     lead.append(OxmlElement("w:tab"))
     pPr = p._p.pPr
