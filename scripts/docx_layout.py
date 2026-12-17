@@ -678,6 +678,13 @@ def process_caption(p, token, state):
     add_prefix_run(p, prefix, "Times New Roman", east, size, bold=bold)
 
 
+def process_subcaption(p, token):
+    strip_marker(p, token)
+    set_paragraph(p, "center", before=0, after=60, line=270, rule="exact",
+                  first_line=0, keep_next=True)
+    style_runs(p, "Times New Roman", "宋体", 9.0)
+
+
 def process_qed(p):
     remove_substring(p, TOKEN + "QED")
     clear_content(p)
@@ -1195,6 +1202,11 @@ def apply_layout(raw_path: Path, output_path: Path, meta: dict):
             state.seen_body = True
             state.phase = "references"
             process_reference(p, token, state)
+            continue
+        if token == "SUBCAP":
+            state.seen_body = True
+            state.phase = "body"
+            process_subcaption(p, token)
             continue
         if token in CAPTION_TOKENS:
             state.seen_body = True
