@@ -65,6 +65,26 @@ TBLPR_ORDER = [
     "tblBorders", "shd", "tblLayout", "tblCellMar", "tblLook", "tblCaption",
     "tblDescription", "tblPrChange",
 ]
+SETTINGS_AFTER_COMPAT = {
+    "docVars", "rsids", "mathPr", "attachedSchema", "themeFontLang",
+    "clrSchemeMapping", "doNotIncludeSubdocsInStats",
+    "doNotAutoCompressPictures", "forceUpgrade", "captions",
+    "readModeInkLockDown", "smartTagType", "schemaLibrary", "shapeDefaults",
+    "doNotEmbedSmartTags", "decimalSymbol", "listSeparator",
+}
+COMPAT_BEFORE_FOOTNOTE = {
+    "useSingleBorderforContiguousCells", "wpJustification", "noTabHangIndent",
+    "noLeading", "spaceForUL", "noColumnBalance",
+    "balanceSingleByteDoubleByteWidth", "noExtraLineSpacing",
+    "doNotLeaveBackslashAlone", "ulTrailSpace", "doNotExpandShiftReturn",
+    "spacingInWholePoints", "lineWrapLikeWord6", "printBodyTextBeforeHeader",
+    "printColBlack", "wpSpaceWidth", "showBreaksInFrames", "subFontBySize",
+    "suppressBottomSpacing", "suppressTopSpacing",
+    "suppressSpacingAtTopOfPage", "suppressTopSpacingWP",
+    "suppressSpBfAfterPgBrk", "swapBordersFacingPages", "convMailMergeEsc",
+    "truncateFontHeightsLikeWP6", "mwSmallCaps", "usePrinterMetrics",
+    "doNotSuppressParagraphBorders", "wrapTrailSpaces",
+}
 
 
 def ordered_set(parent, element, order):
@@ -954,6 +974,27 @@ def build_footnote_xml(existing_xml: bytes, meta: dict) -> bytes:
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
+def enable_footnote_layout_compat(doc):
+    settings = doc.settings.element
+    compat = settings.find(qn("w:compat"))
+    if compat is None:
+        compat = OxmlElement("w:compat")
+        for child in settings:
+            if etree.QName(child).localname in SETTINGS_AFTER_COMPAT:
+                child.addprevious(compat)
+                break
+        else:
+            settings.append(compat)
+    if compat.find(qn("w:footnoteLayoutLikeWW8")) is None:
+        element = OxmlElement("w:footnoteLayoutLikeWW8")
+        for child in compat:
+            if etree.QName(child).localname not in COMPAT_BEFORE_FOOTNOTE:
+                child.addprevious(element)
+                break
+        else:
+            compat.append(element)
+
+
 def patch_footnotes(docx_path: Path, meta: dict):
     data = docx_path.read_bytes()
     tmp = docx_path.with_suffix(".tmp.docx")
@@ -1048,6 +1089,7 @@ def apply_layout(raw_path: Path, output_path: Path, meta: dict):
     ):
         add_authors_footnote_reference(state.authors_p)
     tmp = output_path.with_suffix(".layout.docx")
+    enable_footnote_layout_compat(doc)
     doc.save(tmp)
     if any(meta.get(key) for key in (
         "received", "fund", "firstauthor", "correspondingauthor",
