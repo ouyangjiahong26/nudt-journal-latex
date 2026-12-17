@@ -574,6 +574,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("-o", "--output", help="输出 docx，默认与主 tex 同名")
     parser.add_argument("--mathtype-rs", default="mathtype-rs", help="mathtype-rs 可执行文件")
     parser.add_argument("--pandoc", help="传给 mathtype-rs 的 pandoc 路径")
+    parser.add_argument("--equation-size", type=float, default=10.0, help="公式字号（磅），默认 10，与正文五号匹配")
     parser.add_argument("--keep-build", action="store_true", help="保留 build 目录中的中间文件")
     parser.add_argument("--raw", action="store_true", help="跳过版式后处理，只输出 mathtype-rs 的原始 docx")
     args = parser.parse_args(argv)
@@ -597,7 +598,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"找不到 mathtype-rs：{args.mathtype_rs}", file=sys.stderr)
         return 1
     raw_path = build_dir / f"{tex_path.stem}-raw.docx"
-    command = [binary, "docx", str(intermediate_path), "-o", str(raw_path)]
+    command = [binary, "docx", str(intermediate_path), "-o", str(raw_path),
+               "--equation-size", str(args.equation_size)]
     if args.pandoc:
         command += ["--pandoc", args.pandoc]
     print("运行：" + " ".join(command))
