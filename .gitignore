@@ -1,0 +1,12 @@
+/main.pdf
+/main.docx
+/main.layout.docx
+/build/
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.xdv
+*.synctex.gz
+__pycache__/

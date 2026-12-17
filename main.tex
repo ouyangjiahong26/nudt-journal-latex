@@ -1,0 +1,152 @@
+% !TeX program = xelatex
+\documentclass{nudtjournal}
+
+\begin{document}
+
+\doi{10.11887/j.issn.1001-2486.20270000}
+
+\title{低温围压下固体推进剂单轴拉伸力学性能试验研究}
+
+\author{李\quad 雷\textsuperscript{1}，韩梅梅\textsuperscript{2}，张小红\textsuperscript{1,2*}}
+
+\affiliation{（1. 国防科技大学 空天科学学院，湖南 长沙 410073；2. 国防科技大学 并行与分布计算全国重点实验室，湖南 长沙 410073）}
+
+\begin{abstract}
+针对固体推进剂在低温与围压耦合环境下的力学响应问题，开展了三组元端羟基聚丁二烯推进剂单轴拉伸试验。试验考察了温度、拉伸速率与围压对材料应力应变关系的影响，获得了不同工况下的弹性模量、极限强度与断裂伸长率。结果表明，低温使材料刚度提高而延展性下降，围压则抑制了损伤演化并提高断裂伸长率。所建立的率相关本构模型能够较准确地描述试验曲线，可为固体发动机药柱的结构完整性分析提供参数依据。
+\end{abstract}
+
+\keywords{固体推进剂；低温围压；单轴拉伸；力学性能；本构模型}
+
+\clc{V512}
+\documentcode{A}
+\articlenumber{1001-2486(2027)00-0000-00}
+
+\received{2027-01-01}
+\fund{国家自然科学基金资助项目（00000000）}
+\firstauthor{李雷（1995—），女，湖南长沙人，博士研究生，E-mail：lilei@example.edu.cn}
+\correspondingauthor{张小红（1980—），男，山东青岛人，教授，博士，博士生导师，E-mail：zhangxh@example.edu.cn}
+\citation{李雷，韩梅梅，张小红，等. 低温围压下固体推进剂单轴拉伸力学性能试验研究[J]. 国防科技大学学报，2027.}
+\citationen{Li Lei, Han Meimei, Zhang Xiaohong, et al. Experimental study on uniaxial tensile mechanical properties of solid propellant under low temperature and confining pressure[J]. Journal of National University of Defense Technology, 2027.}
+
+\maketitle
+
+围绕固体推进剂在极端环境下的力学行为，已有研究主要关注常温或单一温度条件下的拉伸与压缩响应\upcite{ref1}。文献\cite{ref2}针对低温条件下的低频动态特性开展了测试，但对围压与温度耦合作用的讨论仍不充分\upcite{ref3}。
+
+本文以三组元端羟基聚丁二烯（hydroxyl-terminated polybutadiene，HTPB）推进剂为对象，在不同温度、拉伸速率和围压条件下开展单轴拉伸试验，分析材料力学性能的变化规律，并给出率相关本构模型的参数标定方法。
+
+\section{试验方法}
+
+\subsection{试验材料与设备}
+
+试验件由三组元HTPB推进剂浇注成型，按标准尺寸加工为哑铃形试样。试验在电子万能试验机上进行，试验温度取 $-40$、$-20$、$20$、$50$ ℃，拉伸速率取 10、100、1 000 mm/min，围压取 0、1、2 MPa。
+
+\subsection{数据处理}
+
+工程应力与工程应变的定义分别为
+\begin{equation}
+\label{eq:eng}
+\sigma_{\mathrm{eng}}=\frac{F}{A_0},\qquad
+\varepsilon_{\mathrm{eng}}=\frac{\Delta L}{L_0},
+\end{equation}
+式中：$F$ 为轴向载荷，$A_0$ 为试样初始横截面积，$L_0$ 为初始标距，$\Delta L$ 为标距伸长量。
+
+假设真实应力与真实应变满足体积不变条件，则可按式\eqref{eq:eng}的结果换算得到
+\begin{equation}
+\label{eq:true}
+\sigma_{\mathrm{t}}=\sigma_{\mathrm{eng}}(1+\varepsilon_{\mathrm{eng}}),\qquad
+\varepsilon_{\mathrm{t}}=\ln(1+\varepsilon_{\mathrm{eng}}).
+\end{equation}
+
+\section{结果与讨论}
+
+\subsection{温度对拉伸曲线的影响}
+
+不同拉伸速率下的工程应力应变曲线如图\ref{fig:curve}所示。随着温度降低，曲线初始斜率增大，材料刚度提高，而断裂伸长率下降。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.86\columnwidth]{figures/curve.pdf}
+\caption{不同温度下的工程应力应变曲线}{Engineering stress-strain curves at different temperatures}
+\label{fig:curve}
+\end{figure}
+
+\subsection{材料参数与算法流程}
+
+试验件的材料参数如表\ref{tab:material}所示。可控内存区域的搜索步骤如算法\ref{alg:search}所示。
+
+\begin{table}[htbp]
+\centering
+\caption{试验件材料参数}{Material parameters of specimens}
+\label{tab:material}
+\begin{tabular}{ccc}
+\toprule
+材料名称 & 弹性模量/MPa & 密度/$(\mathrm{kg/m^3})$ \\
+\midrule
+7075铝合金 & 70 000 & 2 700 \\
+8.8级高强度螺栓 & 210 000 & 7 900 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{nudtalgorithm}{可控内存区域搜索}{Searching for controllable memory area}
+\label{alg:search}
+输入：源程序内存空间 memory\\
+输出：可控内存区域集合 memSet\\
+\nudtalgomid
+\textbf{for} byte $\in$ memory\\
+\hspace*{1em}\textbf{if} byte 是符号值\\
+\hspace*{2em}\textbf{if} byte 的前一个字节不是符号值\\
+\hspace*{3em}……\\
+\hspace*{2em}\textbf{end if}\\
+\hspace*{1em}\textbf{else}\\
+\hspace*{2em}……\\
+\hspace*{1em}\textbf{end else}\\
+\textbf{end for}
+\end{nudtalgorithm}
+
+\section{讨论}
+
+\subsection{模型的适用性}
+
+\subsubsection{边界条件}
+
+所得结论适用于试验温度区间与围压范围，外推使用时需要补充更高应变率条件下的验证数据。
+
+\paragraph{载荷施加方式} 试验采用位移控制方式加载，若改为载荷控制，需要重新标定模型参数。
+
+\begin{theorem}
+若函数 $f(x)$ 在闭区间 $[a,b]$ 上连续，则 $f(x)$ 在该区间上有界。
+\end{theorem}
+
+\begin{proof}
+由闭区间上连续函数的性质，函数在区间上取得最大值与最小值，因此有界。
+\end{proof}
+
+\section{结论}
+
+低温使HTPB推进剂刚度提高而延展性下降，围压能够抑制损伤演化并提高断裂伸长率；所建立的率相关本构模型与试验结果吻合较好，可用于药柱结构完整性分析。
+
+\section*{致谢}
+
+XX单位XX教授在试验方案设计方面提供了帮助和指导，谨致谢意。
+
+\begin{thebibliography}{99}
+\bibitem{ref1} 冯伟杰, 强洪夫, 王学仁, 等. HTPB推进剂/衬层单轴拉伸及损伤特性试验研究[J]. 固体火箭技术, 2024, 47(4): 478-484.
+\bibtrans{Feng Weijie, Qiang Hongfu, Wang Xueren, et al. Experimental study on uniaxial tensile and damage characteristics of HTPB propellant/liner[J]. Journal of Solid Rocket Technology, 2024, 47(4): 478-484. (in Chinese)}
+\bibitem{ref2} Chandrakasan A P, Sheng S, Brodersen R W. Low-power CMOS digital design[J]. IEEE Journal of Solid-State Circuits, 1992, 27(4): 473-484.
+\bibitem{ref3} 张亮. 固体推进剂围压和率相关本构模型试验与应用研究[D]. 长沙: 国防科技大学, 2020: 5.
+\bibtrans{Zhang Liang. Experimental and applied research on constitutive model of composite solid propellant under superimposed pressure and changing rates[D]. Changsha: National University of Defense Technology, 2020: 5. (in Chinese)}
+\end{thebibliography}
+
+\englishtitle{Experimental study on uniaxial tensile mechanical properties of solid propellant under low temperature and confining pressure}
+\englishauthor{Li Lei\textsuperscript{1}, Han Meimei\textsuperscript{2}, Zhang Xiaohong\textsuperscript{1,2*}}
+\englishaffiliation{(1. College of Aerospace Science and Engineering, National University of Defense Technology, Changsha 410073, China; 2. National Key Laboratory of Parallel and Distributed Computing, National University of Defense Technology, Changsha 410073, China)}
+\begin{englishabstract}
+\ea{Objective:}{The mechanical response of solid propellant under low temperature and confining pressure was investigated to provide material parameters for structural integrity analysis.}
+\ea{Methods:}{Uniaxial tensile tests of a three-component hydroxyl-terminated polybutadiene propellant were carried out at different temperatures, tensile rates and confining pressures.}
+\ea{Results:}{The elastic modulus, ultimate strength and elongation at break were obtained. Low temperature increased the stiffness and reduced the ductility, while confining pressure suppressed damage evolution and improved the elongation at break.}
+\ea{Conclusions:}{The rate-dependent constitutive model agreed well with the measured curves and can be used for parameter calibration in grain structural analysis.}
+\end{englishabstract}
+\englishkeywords{solid propellant; low temperature and confining pressure; uniaxial tension; mechanical property; constitutive model}
+
+\end{document}

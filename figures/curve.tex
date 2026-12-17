@@ -1,0 +1,18 @@
+\documentclass[border=2pt]{standalone}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{TeX Gyre Termes}}
+\IfFontExistsTF{SimSun}{\setCJKmainfont{SimSun}}{\setCJKmainfont{FandolSong-Regular.otf}}
+\usepackage{tikz}
+\begin{document}
+\begin{tikzpicture}[x=0.9cm,y=0.75cm,font=\fontsize{7.5pt}{9pt}\selectfont]
+  \draw[->] (0,0) -- (6.2,0) node[below] {应变/\%};
+  \draw[->] (0,0) -- (0,4.3) node[left] {应力/MPa};
+  \foreach \x in {2,4,6} \draw (\x,0.08) -- (\x,-0.08) node[below] {\x};
+  \foreach \y in {1,2,3,4} \draw (0.08,\y) -- (-0.08,\y) node[left] {\y};
+  \draw[thick,blue] plot[smooth] coordinates {(0,0) (1,1.5) (2,2.5) (3,3.0) (3.6,3.15)};
+  \draw[thick,red,dashed] plot[smooth] coordinates {(0,0) (1,2.0) (2,3.1) (2.8,3.5)};
+  \node at (4.7,3.2) [blue] {$-40$ ℃};
+  \node at (4.4,2.2) [red] {$20$ ℃};
+\end{tikzpicture}
+\end{document}
