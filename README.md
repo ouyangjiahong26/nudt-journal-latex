@@ -49,7 +49,7 @@
     latexmk -xelatex main.tex
     python3 scripts/build-docx.py main.tex -o main.docx
 
-脚本默认把中间文件放在 build 目录，成功后清理。需要保留中间 LaTeX 与 mathtype-rs 原始 docx 时加 --keep-build。完整参数见 python3 scripts/build-docx.py --help。
+脚本默认把中间文件放在 build 目录，成功后清理。需要保留中间 LaTeX 与 mathtype-rs 原始 docx 时加 --keep-build。公式字号默认 10 磅，与正文五号匹配，需要其他字号时加 --equation-size。完整参数见 python3 scripts/build-docx.py --help。
 
 插图重新生成：
 
