@@ -11,7 +11,7 @@ from lxml import etree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from docx_layout import apply_layout
+from docx_layout import COLUMN_WIDTH, apply_layout
 
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -194,6 +194,97 @@ class EquationNumberingTest(unittest.TestCase):
             self.assertEqual(fonts.get(W + "ascii"), "Times New Roman")
             sz = rPr.find(W + "sz")
             self.assertEqual(sz.get(W + "val"), "18")
+
+
+def make_table_docx(path: Path):
+    doc = Document()
+    doc.add_paragraph("正文")
+    tbl = OxmlElement("w:tbl")
+
+    def add_row(cells):
+        tr = OxmlElement("w:tr")
+        for text, span, vmerge in cells:
+            tc = OxmlElement("w:tc")
+            tcPr = OxmlElement("w:tcPr")
+            if span is not None:
+                grid_span = OxmlElement("w:gridSpan")
+                grid_span.set(qn("w:val"), str(span))
+                tcPr.append(grid_span)
+            if vmerge is not None:
+                vm = OxmlElement("w:vMerge")
+                if vmerge:
+                    vm.set(qn("w:val"), vmerge)
+                tcPr.append(vm)
+            tc.append(tcPr)
+            p = OxmlElement("w:p")
+            r = OxmlElement("w:r")
+            t = OxmlElement("w:t")
+            t.text = text
+            r.append(t)
+            p.append(r)
+            tc.append(p)
+            tr.append(tc)
+        return tr
+
+    tbl.append(add_row([("跨列表头", 2, None), ("另一跨列", 2, None)]))
+    tbl.append(add_row([("纵向", None, "restart"), ("A", None, None), ("B", None, None), ("C", None, None)]))
+    tbl.append(add_row([("", 1, "continue"), ("D", None, None), ("E", None, None), ("F", None, None)]))
+    doc.element.body.append(tbl)
+    doc.save(path)
+
+
+def table_xml(path):
+    with zipfile.ZipFile(path) as archive:
+        root = etree.fromstring(archive.read("word/document.xml"))
+    return root.find(".//" + W + "tbl")
+
+
+def tc_width(tc):
+    tcW = tc.find(W + "tcPr/" + W + "tcW")
+    return int(tcW.get(W + "w"))
+
+
+class TableGridSpanTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        raw = Path(self.tmp.name) / "raw.docx"
+        out = Path(self.tmp.name) / "out.docx"
+        make_table_docx(raw)
+        apply_layout(raw, out, {})
+        self.tbl = table_xml(out)
+
+    def grid_widths(self):
+        grid = self.tbl.find(W + "tblGrid")
+        return [int(col.get(W + "w")) for col in grid.findall(W + "gridCol")]
+
+    def test_grid_columns_accumulate_grid_span(self):
+        widths = self.grid_widths()
+        self.assertEqual(len(widths), 4)
+        self.assertEqual(sum(widths), COLUMN_WIDTH)
+
+    def test_spanning_cell_width_is_sum_of_spanned_columns(self):
+        widths = self.grid_widths()
+        rows = self.tbl.findall(W + "tr")
+        header = rows[0].findall(W + "tc")
+        self.assertEqual(tc_width(header[0]), widths[0] + widths[1])
+        self.assertEqual(tc_width(header[1]), widths[2] + widths[3])
+        body = rows[1].findall(W + "tc")
+        for index, tc in enumerate(body):
+            self.assertEqual(tc_width(tc), widths[index])
+        continuation = rows[2].findall(W + "tc")
+        for index, tc in enumerate(continuation):
+            self.assertEqual(tc_width(tc), widths[index])
+
+    def test_vertical_merge_is_preserved(self):
+        rows = self.tbl.findall(W + "tr")
+        self.assertEqual(len(rows), 3)
+        restart = rows[1].findall(W + "tc")[0].find(W + "tcPr/" + W + "vMerge")
+        cont = rows[2].findall(W + "tc")[0].find(W + "tcPr/" + W + "vMerge")
+        self.assertIsNotNone(restart)
+        self.assertEqual(restart.get(W + "val"), "restart")
+        self.assertIsNotNone(cont)
+        self.assertIn(cont.get(W + "val"), (None, "continue"))
 
 
 if __name__ == "__main__":
